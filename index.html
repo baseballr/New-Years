@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midnight Ball Drop 2027</title>
+<meta name="claude:search" content="A New Year's Eve countdown page to midnight Eastern time. A glowing ball drops down a pole in the last 60 seconds, then fireworks and confetti play. Has a rehearsal button and optional sound.">
+<style>
+body{margin:0;background:#070a1f;color:#f4f1ff;font-family:system-ui,sans-serif;overflow:hidden;height:100vh;height:100dvh}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.ui{position:fixed;z-index:1;left:0;right:0;text-align:center;padding:0 16px}
+#top{top:14px}
+#title{font-size:clamp(22px,6vw,44px);font-weight:800;letter-spacing:.02em}
+#clock{font-size:clamp(34px,10vw,76px);font-weight:700;font-variant-numeric:tabular-nums;color:#ffd76a}
+#sub{opacity:.75;font-size:14px}
+#bar{bottom:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button{font:600 15px system-ui,sans-serif;padding:11px 18px;border-radius:999px;border:1px solid #8b86c9;background:#171b45;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#ffd76a;color:#171b45;border-color:#ffd76a}
+#stage{position:fixed;z-index:2;left:50%;transform:translateX(-50%);top:122px;width:min(92vw,640px);background:#10143a;border:1px solid #8b86c9;border-radius:14px;padding:8px}
+#stage.off{visibility:hidden;pointer-events:none}
+#stage iframe{display:block;border:0;width:100%!important;height:max(152px,min(352px,calc(100vh - 310px)))!important}
+#now{font-size:13px;text-align:center;margin:6px 0 0}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="ui" id="top">
+  <div id="title">Countdown to 2027</div>
+  <div id="clock">--:--:--</div>
+  <div id="sub">Midnight Eastern, Thursday night, December 31</div>
+</div>
+<div id="stage" class="off">
+  <div id="player"></div>
+  <p id="now">Press play on the player. Sign in to Spotify in this browser for full songs.</p>
+</div>
+<div class="ui" id="bar">
+  <button id="show" aria-pressed="false">Performances</button>
+  <button id="test">Rehearse the drop</button>
+  <button id="sound" aria-pressed="false">Sound off</button>
+  <button id="boom">Launch a firework</button>
+</div>
+<script>
+const TARGET = Date.UTC(2027,0,1,5,0,0); // 12:00 AM EST
+const $ = id => document.getElementById(id);
+const c = $('c'), x = c.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W, H, stars = [];
+function size(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  c.width = W*d; c.height = H*d; x.setTransform(d,0,0,d,0,0);
+  stars = Array.from({length:110},()=>[Math.random()*W,Math.random()*H*.8,Math.random()*1.4+.3,Math.random()*7]);
+}
+addEventListener('resize',size); size();
+
+let audio = null, soundOn = false;
+function tone(f,dur,vol,type,when=0){
+  if(!soundOn || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime+when;
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t+dur);
+}
+$('sound').onclick = () => {
+  try{ audio = audio || new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); }catch(e){ return; }
+  soundOn = !soundOn;
+  $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', soundOn);
+  tone(660,.2,.15,'sine');
+};
+
+let parts = [];
+const COLORS = ['#ffd76a','#ff5d8f','#5ee7ff','#9dff7a','#c59bff','#ffffff'];
+function firework(px,py){
+  const col = COLORS[Math.random()*COLORS.length|0], n = calm?30:80;
+  for(let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, s = Math.random()*4+1;
+    parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,col,g:.04,r:2.2});
+  }
+  tone(90+Math.random()*60,.5,.2,'triangle');
+}
+function confetti(){
+  for(let i=0;i<(calm?2:5);i++) parts.push({x:Math.random()*W,y:-10,vx:Math.random()-.5,vy:Math.random()*1.5+1,life:2.5,col:COLORS[Math.random()*6|0],g:.005,r:3.5,sq:true});
+}
+const randomBoom = () => firework(W*(.1+Math.random()*.8), H*(.18+Math.random()*.4));
+$('boom').onclick = randomBoom;
+
+let rehearsal = null, lastSec = null, partyStart = null;
+$('test').onclick = () => { rehearsal = Date.now()+15000; partyStart = null; lastSec = null; parts = []; };
+
+function ball(bx,by,r,t,party){
+  const glow = x.createRadialGradient(bx,by,r*.5,bx,by,r*3);
+  glow.addColorStop(0,'rgba(190,200,255,.55)'); glow.addColorStop(1,'rgba(190,200,255,0)');
+  x.fillStyle = glow; x.beginPath(); x.arc(bx,by,r*3,0,7); x.fill();
+  x.save(); x.beginPath(); x.arc(bx,by,r,0,7); x.clip();
+  const n = 8, s = r*2/n, speed = party?5:1.5;
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++){
+    const h = (i*37+j*53+t*speed*60)%360;
+    const l = 55+30*Math.sin(t*speed*3+i*1.7+j*2.3);
+    x.fillStyle = `hsl(${h},85%,${l}%)`;
+    const px = bx-r+i*s, py = by-r+j*s;
+    x.beginPath(); x.moveTo(px,py); x.lineTo(px+s,py); x.lineTo(px,py+s); x.fill();
+    x.fillStyle = `hsl(${(h+60)%360},70%,${l+10}%)`;
+    x.beginPath(); x.moveTo(px+s,py); x.lineTo(px+s,py+s); x.lineTo(px,py+s); x.fill();
+  }
+  const sh = x.createRadialGradient(bx-r*.35,by-r*.35,0,bx,by,r);
+  sh.addColorStop(0,'rgba(255,255,255,.7)'); sh.addColorStop(.5,'rgba(255,255,255,0)'); sh.addColorStop(1,'rgba(0,0,30,.55)');
+  x.fillStyle = sh; x.fillRect(bx-r,by-r,r*2,r*2); x.restore();
+}
+
+// ---- Performances: Spotify playlist ----
+const PLAYLIST = 'spotify:playlist:5Wkr5DnpGjcctLfg0QxTjp';
+let showOn = false, ctrl = null, playing = false, resume = false, hidden = true;
+window.onSpotifyIframeApiReady = api => api.createController($('player'), {uri:PLAYLIST, width:'100%', height:352}, c => {
+  ctrl = c;
+  c.addListener('playback_update', e => { playing = !e.data.isPaused; });
+});
+const tag = document.createElement('script'); tag.src = 'https://open.spotify.com/embed/iframe-api/v1';
+tag.onerror = () => { $('now').textContent = 'Spotify did not load. Check the connection and reload.'; };
+document.head.append(tag);
+$('show').onclick = () => { showOn = !showOn; $('show').setAttribute('aria-pressed',showOn); };
+// The music pauses for the last minute, then comes back 30 seconds after midnight.
+function syncStage(left){
+  const want = showOn && (left>60000 && !rehearsal || left<-30000);
+  if(want !== hidden) return;
+  hidden = !want; $('stage').classList.toggle('off', hidden);
+  const quiet = left<=60000 && left>=-30000 || !!rehearsal || !showOn;
+  if(!ctrl) return;
+  if(hidden && quiet && playing){ ctrl.pause(); resume = true; }
+  else if(!hidden && resume){ ctrl.resume(); resume = false; }
+}
+
+const pad = n => String(n).padStart(2,'0');
+function frame(ms){
+  const t = ms/1000, now = Date.now();
+  const target = rehearsal ?? TARGET;
+  const left = target - now, sec = Math.ceil(left/1000);
+  const party = left <= 0;
+
+  if(party){
+    if(partyStart===null){
+      partyStart = now;
+      for(let i=0;i<5;i++) randomBoom();
+      [523,659,784,1047].forEach((f,i)=>tone(f,.8,.18,'square',i*.16));
+    }
+    $('title').textContent = 'Happy New Year!';
+    $('clock').textContent = '2027';
+    $('sub').textContent = rehearsal ? 'That was a rehearsal' : 'We made it';
+    if(Math.random()<(calm?.015:.05)) randomBoom();
+    if(now-partyStart<60000) confetti();
+    if(rehearsal && now-partyStart>9000){ rehearsal=null; partyStart=null; }
+  } else {
+    partyStart = null;
+    $('title').textContent = sec<=10 ? 'Here it comes!' : rehearsal ? 'Rehearsal' : 'Countdown to 2027';
+    const d = Math.floor(sec/86400), h = Math.floor(sec%86400/3600), m = Math.floor(sec%3600/60), s = sec%60;
+    $('clock').textContent = sec<=60 ? sec : (d?d+'d ':'')+pad(h)+':'+pad(m)+':'+pad(s);
+    $('sub').textContent = 'Midnight Eastern, Thursday night, December 31';
+    if(sec!==lastSec && sec<=10) tone(sec<=3?1200:800,.15,.2,'sine');
+  }
+  lastSec = sec;
+  syncStage(left);
+
+  x.fillStyle = '#070a1f'; x.fillRect(0,0,W,H);
+  for(const [sx,sy,r,p] of stars){ x.globalAlpha = .5+.5*Math.sin(t+p); x.fillStyle='#fff'; x.fillRect(sx,sy,r,r); }
+  x.globalAlpha = 1;
+
+  let bx = W/2, gap = 10;
+  const base = H-170, top = Math.min(H*.36, 290), r = Math.max(22, Math.min(W,H)*.075);
+  x.fillStyle = '#11153a';
+  for(let i=0,px=0;px<W;i++){
+    const w = 38+(i*29)%40, h = 50+(i*71)%130;
+    x.fillRect(px,H-h,w,h);
+    x.fillStyle = 'rgba(255,215,106,.35)';
+    for(let wy=H-h+10;wy<H-8;wy+=18) for(let wx=px+7;wx<px+w-8;wx+=14) if((wx*7+wy*3|0)%5<2) x.fillRect(wx,wy,4,6);
+    x.fillStyle = '#11153a'; px += w+gap/3;
+  }
+  x.fillStyle = '#5b5f91'; x.fillRect(bx-3,top-r,6,base-top+r);
+  // ball holds at the top, then falls during the final 60 seconds
+  const p = party ? 1 : Math.min(1, Math.max(0, 1-left/(rehearsal?15000:60000)));
+  const by = top + (base-r-top)*p;
+  ball(bx,by,r,calm?0:t,party);
+
+  x.fillStyle = '#ffd76a'; x.textAlign = 'center';
+  x.font = `800 ${Math.max(26,r)}px system-ui,sans-serif`;
+  if(party) x.shadowColor='#ffd76a', x.shadowBlur=25;
+  x.fillText('2027', bx, base+Math.max(26,r)); x.shadowBlur = 0;
+
+  parts = parts.filter(q=>q.life>0 && q.y<H+10);
+  for(const q of parts){
+    q.x+=q.vx; q.y+=q.vy; q.vy+=q.g; q.life-=.012;
+    x.globalAlpha = Math.max(0,Math.min(1,q.life)); x.fillStyle=q.col;
+    if(q.sq) x.fillRect(q.x,q.y,q.r*2,q.r);
+    else { x.beginPath(); x.arc(q.x,q.y,q.r,0,7); x.fill(); }
+  }
+  x.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

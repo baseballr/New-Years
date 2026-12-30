@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotify video test</title>
+<style>body{margin:0;padding:12px;background:#070a1f;color:#fff;font:16px system-ui;text-align:center}main{max-width:900px;margin:auto}iframe{border:0;width:100%!important;height:auto!important;aspect-ratio:16/9;min-height:200px}</style></head>
+<body><main><div id="player"></div><p id="info">Press play.</p></main>
+<script>
+window.onSpotifyIframeApiReady = api => api.createController(document.getElementById('player'),
+  {uri:'spotify:track:1hTlK84MB1stiUpCMdUSS7', width:'100%', height:351}, c => {
+  c.addListener('playback_update', e => {
+    const s = Math.round(e.data.duration/1000);
+    if(s) document.getElementById('info').textContent = 'Track length reported: '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+(s<=31?' (preview only)':'');
+  });
+});
+</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1"></script>
+</body></html>
